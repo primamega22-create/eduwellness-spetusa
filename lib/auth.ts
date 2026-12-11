@@ -24,11 +24,16 @@ const DEFAULT_GRADE = 'Kelas VII';
 const PROFILE_COLUMNS = 'email, full_name, school, grade, role';
 
 function translateAuthError(message: string): string {
-  if (message.includes('Invalid login credentials')) return 'Email atau kata sandi salah.';
-  if (message.includes('Email not confirmed')) return 'Email belum dikonfirmasi. Cek kotak masuk email Anda.';
-  if (message.includes('already registered')) return 'Email ini sudah terdaftar. Silakan masuk.';
-  if (message.includes('Password should be at least')) return 'Kata sandi minimal 6 karakter.';
-  return 'Terjadi kesalahan. Coba lagi.';
+  const text = message.toLowerCase();
+  if (text.includes('invalid login credentials')) return 'Email atau kata sandi salah.';
+  if (text.includes('email not confirmed')) return 'Email belum dikonfirmasi. Cek kotak masuk email Anda.';
+  if (text.includes('already registered') || text.includes('already exists')) return 'Email ini sudah terdaftar. Silakan masuk.';
+  if (text.includes('password should be at least')) return 'Kata sandi minimal 6 karakter.';
+  if (text.includes('redirect')) return 'Pendaftaran dari alamat situs ini belum diizinkan. Coba daftar lewat pratinjau aplikasi, atau hubungi pengelola aplikasi.';
+  if (text.includes('signups not allowed') || text.includes('signup is disabled')) return 'Pendaftaran akun baru sedang dinonaktifkan. Hubungi pengelola aplikasi.';
+  if (text.includes('for security purposes') || text.includes('rate limit')) return 'Terlalu banyak percobaan. Tunggu beberapa saat lalu coba lagi.';
+  if (text.includes('invalid email')) return 'Format email tidak valid.';
+  return 'Pendaftaran gagal. Periksa kembali data Anda lalu coba lagi.';
 }
 
 async function fetchProfile(userId: string): Promise<ProfileRow | null> {

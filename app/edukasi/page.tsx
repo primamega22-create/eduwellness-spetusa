@@ -695,6 +695,7 @@ export default function EdukasiPage() {
                     src={item.imageSrc}
                     alt={item.title}
                     fill
+                    sizes="(min-width: 768px) 50vw, 100vw"
                     className="object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent"></div>
@@ -990,6 +991,7 @@ export default function EdukasiPage() {
                 src="/menstruasi_poster.jpeg"
                 alt="Infografis Siklus Menstruasi"
                 fill
+                sizes="100vw"
                 className="object-contain"
                 priority
               />

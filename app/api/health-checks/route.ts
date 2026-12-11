@@ -81,6 +81,20 @@ export async function POST(request: Request) {
       );
     }
 
+    if (typeof suhu_objek !== 'number' || !Number.isFinite(suhu_objek)) {
+      return NextResponse.json(
+        { success: false, message: 'suhu_objek wajib berupa angka' },
+        { status: 400 }
+      );
+    }
+
+    if (typeof bpm !== 'number' || !Number.isFinite(bpm)) {
+      return NextResponse.json(
+        { success: false, message: 'bpm wajib berupa angka' },
+        { status: 400 }
+      );
+    }
+
     let status = 'Normal';
     if (suhu_objek >= 37.5) {
       status = 'Demam';
@@ -93,9 +107,9 @@ export async function POST(request: Request) {
     const newRecord: HealthCheckRecord = {
       id: Date.now().toString(),
       user_email: user_email,
-      suhu_objek: parseFloat(suhu_objek),
+      suhu_objek,
       suhu_ambient: parseFloat(suhu_ambient || 30.0),
-      bpm: parseInt(bpm || 0),
+      bpm: Math.trunc(bpm),
       status_kesehatan: status,
       created_at: new Date().toISOString(),
     };

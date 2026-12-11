@@ -281,6 +281,7 @@ export default function SuhuDetakJantungPage() {
                 src={selectedImage}
                 alt="Ilustrasi Suhu Tubuh dan Detak Jantung"
                 fill
+                sizes="100vw"
                 className="object-contain"
                 priority
               />

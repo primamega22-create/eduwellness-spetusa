@@ -101,6 +101,7 @@ export default function RekomendasiPage() {
             src="/literasi.jpeg"
             alt="Rekomendasi Kesehatan EduWellness"
             fill
+            sizes="(min-width: 768px) 40vw, 100vw"
             className="object-cover"
             priority
           />

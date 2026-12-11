@@ -24,12 +24,7 @@ export default function DashboardPage() {
   const [wifiSsid, setWifiSsid] = useState<string>('UTY-Network');
   const [secondsAgo, setSecondsAgo] = useState<number>(0);
 
-  const [chartData, setChartData] = useState<ChartPoint[]>([
-    { time: '12:00', suhu: 36.4, bpm: 70 },
-    { time: '12:02', suhu: 36.5, bpm: 72 },
-    { time: '12:04', suhu: 36.6, bpm: 75 },
-    { time: '12:06', suhu: 36.5, bpm: 72 },
-  ]);
+  const [chartData, setChartData] = useState<ChartPoint[]>([]);
 
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -463,7 +458,10 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="h-56 sm:h-72 w-full pt-2 sm:pt-4">
+        <div className="h-56 sm:h-72 w-full pt-2 sm:pt-4 flex items-center justify-center">
+          {chartData.length === 0 ? (
+            <p className="text-sm text-slate-400 font-semibold">Menunggu data sensor...</p>
+          ) : (
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData}>
               <defs>
@@ -486,6 +484,7 @@ export default function DashboardPage() {
               <Area type="monotone" dataKey="bpm" name="BPM" stroke="#f43f5e" strokeWidth={2.5} fillOpacity={1} fill="url(#colorBpm)" />
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </div>
       </div>
 

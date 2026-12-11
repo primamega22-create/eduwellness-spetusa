@@ -51,6 +51,7 @@ export default function HomePage() {
                   src="/literasi.jpeg"
                   alt="EduWellness Smart Health IoT Hero"
                   fill
+                  sizes="(min-width: 768px) 40vw, 100vw"
                   className="object-cover group-hover:scale-105 transition-transform duration-500"
                   priority
                 />
@@ -172,6 +173,7 @@ export default function HomePage() {
               src="/hero.jpeg"
               alt="Literasi Digital Kesehatan Siswa"
               fill
+              sizes="(min-width: 1024px) 50vw, 100vw"
               className="object-cover"
             />
           </div>

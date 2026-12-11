@@ -148,7 +148,9 @@ export default function ProfilPage() {
   const avgBpm = totalChecks > 0
     ? Math.round(history.reduce((sum, h) => sum + h.bpm, 0) / totalChecks)
     : 72;
-  const lastCheck = history.length > 0 ? history[0] : null;
+  const lastCheck = history.length > 0
+    ? [...history].sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())[0]
+    : null;
 
   if (!session) {
     return (

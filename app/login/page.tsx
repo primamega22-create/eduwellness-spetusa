@@ -18,11 +18,6 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  const handleAdminQuickFill = () => {
-    setEmail('admin@eduwellness.id');
-    setPassword('admin123456');
-    setRole('admin');
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

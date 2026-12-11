@@ -589,6 +589,7 @@ export default function GaleriPage() {
                   src={src}
                   alt={`Slide Fullscreen ${index + 1}`}
                   fill
+                  sizes="100vw"
                   className="object-contain"
                   priority={Math.abs(protoIndex - index) <= 1}
                 />
@@ -641,6 +642,7 @@ export default function GaleriPage() {
                   src={src}
                   alt={`Foto Fullscreen ${index + 1}`}
                   fill
+                  sizes="100vw"
                   className="object-contain"
                   priority={Math.abs(galleryIndex - index) <= 1}
                 />

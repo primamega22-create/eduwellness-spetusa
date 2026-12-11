@@ -24,7 +24,7 @@ import {
   Loader2,
   ChevronRight
 } from 'lucide-react';
-import { getCurrentSession, saveSession, UserSession } from '@/lib/auth';
+import { loadSession, updateProfile, authHeaders, UserSession } from '@/lib/auth';
 import { HealthCheckRecord } from '@/lib/supabase';
 import CustomSelect from '@/components/CustomSelect';
 
@@ -42,56 +42,44 @@ export default function ProfilPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const current = getCurrentSession();
-    if (current) {
-      setSession(current);
-      setFullName(current.name);
-      setSchool(current.school || 'SMP N 1 SEYEGAN');
-      setGrade(current.grade || 'Kelas VII');
+    let active = true;
+    loadSession().then((current) => {
+      if (!active) return;
+      if (current) {
+        setSession(current);
+        setFullName(current.name);
+        setSchool(current.school || 'SMP N 1 SEYEGAN');
+        setGrade(current.grade || 'Kelas VII');
 
-      fetchUserStats(current);
-    } else {
-      setSession(null);
-      setLoading(false);
-    }
+        fetchUserStats(current);
+      } else {
+        setSession(null);
+        setLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const fetchUserStats = async (userSession: UserSession) => {
     setLoading(true);
-    let localData: HealthCheckRecord[] = [];
-
-    try {
-      const key = userSession.role === 'admin'
-        ? 'eduwellness_admin_global_history'
-        : `eduwellness_local_history_${userSession.email}`;
-      const stored = localStorage.getItem(key);
-      if (stored) {
-        localData = JSON.parse(stored);
-      }
-    } catch (e) {}
 
     try {
       const url = userSession.role === 'admin'
         ? '/api/health-checks'
         : `/api/health-checks?email=${encodeURIComponent(userSession.email)}`;
 
-      const res = await fetch(url, { cache: 'no-store' });
-      if (res.ok) {
-        const result = await res.json();
-        if (result.success && Array.isArray(result.data)) {
-          const map = new Map<string, HealthCheckRecord>();
-          for (const item of [...localData, ...result.data]) {
-            const itemKey = item.id || `${item.user_email}_${item.created_at}`;
-            if (!map.has(itemKey)) map.set(itemKey, item);
-          }
-          const merged = Array.from(map.values());
-          setHistory(merged);
-        } else if (localData.length > 0) {
-          setHistory(localData);
-        }
+      const res = await fetch(url, { cache: 'no-store', headers: await authHeaders() });
+      const result = await res.json();
+
+      if (res.ok && result.success && Array.isArray(result.data)) {
+        setHistory(result.data);
+      } else {
+        setHistory([]);
       }
     } catch (e) {
-      if (localData.length > 0) setHistory(localData);
+      setHistory([]);
     } finally {
       setLoading(false);
     }
@@ -104,37 +92,23 @@ export default function ProfilPage() {
     setSaving(true);
     setSaveStatus('');
 
-    try {
-      const updatedSession = saveSession(
-        session.email,
-        session.role,
-        fullName.trim(),
-        school.trim(),
-        grade
-      );
-      setSession(updatedSession);
+    const cleanName = fullName.trim();
+    if (!cleanName) {
+      setSaveStatus('Nama lengkap tidak boleh kosong.');
+      setSaving(false);
+      return;
+    }
 
-      // Also attempt to update Supabase users table via API
-      try {
-        await fetch('/api/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: session.email,
-            full_name: fullName.trim(),
-            school: school.trim(),
-            grade: grade,
-            role: session.role,
-          }),
-        });
-      } catch (apiErr) {
-        console.warn('Supabase profile sync notice:', apiErr);
+    try {
+      const error = await updateProfile({ fullName: cleanName, school: school.trim(), grade });
+      if (error) {
+        setSaveStatus(error);
+        return;
       }
 
+      setSession({ ...session, name: cleanName, school: school.trim(), grade });
       setSaveStatus('✅ Profil berhasil diperbarui!');
       setIsEditing(false);
-    } catch (err: any) {
-      setSaveStatus('⚠️ Gagal menyimpan profil.');
     } finally {
       setSaving(false);
     }

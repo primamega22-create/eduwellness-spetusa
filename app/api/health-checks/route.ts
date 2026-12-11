@@ -1,154 +1,105 @@
 import { NextResponse } from 'next/server';
-import { supabase, HealthCheckRecord } from '@/lib/supabase';
+import { supabase, supabaseForUser, HealthCheckRecord } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const inMemoryHistory: HealthCheckRecord[] = [];
+function getToken(request: Request): string | null {
+  const header = request.headers.get('authorization');
+  if (!header?.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  return token || null;
+}
 
-function deduplicate(records: HealthCheckRecord[]): HealthCheckRecord[] {
-  const sorted = [...records].sort((a, b) => {
-    const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-    return timeB - timeA;
-  });
-
-  const result: HealthCheckRecord[] = [];
-  for (const item of sorted) {
-    const itemTime = item.created_at ? new Date(item.created_at).getTime() : 0;
-    const isDup = result.some(ex => {
-      if (ex.id && item.id && String(ex.id) === String(item.id)) return true;
-      const exTime = ex.created_at ? new Date(ex.created_at).getTime() : 0;
-      return (
-        ex.user_email === item.user_email &&
-        Math.abs(exTime - itemTime) < 10000 &&
-        ex.bpm === item.bpm &&
-        Math.abs(ex.suhu_objek - item.suhu_objek) < 0.1
-      );
-    });
-
-    if (!isDup) {
-      result.push(item);
-    }
-  }
-
-  return result;
+function determineStatus(suhu: number, bpm: number): string {
+  if (suhu >= 37.5) return 'Demam';
+  if (suhu > 0 && suhu < 30.0) return 'Hipotermia';
+  if (bpm > 100) return 'Takikardia (Denyut Tinggi)';
+  return 'Normal';
 }
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const email = searchParams.get('email');
-
-  let supabaseRecords: HealthCheckRecord[] = [];
-
-  try {
-    let query = supabase.from('health_checks').select('*').order('created_at', { ascending: false });
-    if (email) {
-      query = query.eq('user_email', email);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      console.warn('Supabase SELECT error:', error.message);
-    } else if (Array.isArray(data)) {
-      supabaseRecords = data;
-    }
-  } catch (err) {
-    console.warn('Supabase fetch exception:', err);
+  const token = getToken(request);
+  if (!token) {
+    return NextResponse.json({ success: false, message: 'Silakan masuk terlebih dahulu.' }, { status: 401 });
   }
 
-  // Filter in-memory records: if email is provided, filter by email; otherwise return all records for Admin
-  const memRecords = email 
-    ? inMemoryHistory.filter(h => h.user_email === email)
-    : inMemoryHistory;
+  const { data: { user }, error: userError } = await supabase.auth.getUser(token);
+  if (userError || !user) {
+    return NextResponse.json({ success: false, message: 'Sesi tidak valid. Silakan masuk ulang.' }, { status: 401 });
+  }
 
-  // Merge Supabase records and memory records with smart deduplication
-  const combined = deduplicate([...memRecords, ...supabaseRecords]);
+  const { searchParams } = new URL(request.url);
+  const emailFilter = searchParams.get('email');
 
-  return NextResponse.json({ success: true, data: combined });
+  let query = supabaseForUser(token)
+    .from('health_checks')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (emailFilter) {
+    query = query.eq('user_email', emailFilter.trim().toLowerCase());
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ success: true, data: (data ?? []) as HealthCheckRecord[] });
 }
 
 export async function POST(request: Request) {
+  const token = getToken(request);
+  if (!token) {
+    return NextResponse.json({ success: false, message: 'Silakan masuk terlebih dahulu.' }, { status: 401 });
+  }
+
+  const { data: { user }, error: userError } = await supabase.auth.getUser(token);
+  if (userError || !user || !user.email) {
+    return NextResponse.json({ success: false, message: 'Sesi tidak valid. Silakan masuk ulang.' }, { status: 401 });
+  }
+
+  let body: { suhu_objek?: unknown; suhu_ambient?: unknown; bpm?: unknown };
   try {
-    const body = await request.json();
-    const { suhu_objek, suhu_ambient, bpm, user_email } = body;
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ success: false, message: 'Format data tidak valid.' }, { status: 400 });
+  }
 
-    if (!user_email) {
-      return NextResponse.json(
-        { success: false, message: 'User email is required to save health check' },
-        { status: 400 }
-      );
-    }
+  const { suhu_objek, suhu_ambient, bpm } = body;
 
-    if (typeof suhu_objek !== 'number' || !Number.isFinite(suhu_objek)) {
-      return NextResponse.json(
-        { success: false, message: 'suhu_objek wajib berupa angka' },
-        { status: 400 }
-      );
-    }
+  if (typeof suhu_objek !== 'number' || !Number.isFinite(suhu_objek)) {
+    return NextResponse.json({ success: false, message: 'suhu_objek wajib berupa angka' }, { status: 400 });
+  }
 
-    if (typeof bpm !== 'number' || !Number.isFinite(bpm)) {
-      return NextResponse.json(
-        { success: false, message: 'bpm wajib berupa angka' },
-        { status: 400 }
-      );
-    }
+  if (typeof bpm !== 'number' || !Number.isFinite(bpm)) {
+    return NextResponse.json({ success: false, message: 'bpm wajib berupa angka' }, { status: 400 });
+  }
 
-    let status = 'Normal';
-    if (suhu_objek >= 37.5) {
-      status = 'Demam';
-    } else if (suhu_objek > 0 && suhu_objek < 30.0) {
-      status = 'Hipotermia';
-    } else if (bpm > 100) {
-      status = 'Takikardia (Denyut Tinggi)';
-    }
+  const ambient = typeof suhu_ambient === 'number' && Number.isFinite(suhu_ambient) ? suhu_ambient : 30.0;
+  const bpmValue = Math.trunc(bpm);
 
-    const newRecord: HealthCheckRecord = {
-      id: Date.now().toString(),
-      user_email: user_email,
+  const { data, error } = await supabaseForUser(token)
+    .from('health_checks')
+    .insert({
+      user_id: user.id,
+      user_email: user.email.toLowerCase(),
       suhu_objek,
-      suhu_ambient: parseFloat(suhu_ambient || 30.0),
-      bpm: Math.trunc(bpm),
-      status_kesehatan: status,
-      created_at: new Date().toISOString(),
-    };
+      suhu_ambient: ambient,
+      bpm: bpmValue,
+      status_kesehatan: determineStatus(suhu_objek, bpmValue),
+    })
+    .select()
+    .single();
 
-    // Save to memory array fallback
-    inMemoryHistory.unshift(newRecord);
-
-    // Attempt Supabase insert
-    try {
-      const { data, error } = await supabase.from('health_checks').insert([{
-        user_email: newRecord.user_email,
-        suhu_objek: newRecord.suhu_objek,
-        suhu_ambient: newRecord.suhu_ambient,
-        bpm: newRecord.bpm,
-        status_kesehatan: newRecord.status_kesehatan,
-      }]).select();
-
-      if (error) {
-        console.warn('Supabase INSERT error:', error.message);
-      } else if (data && data.length > 0) {
-        return NextResponse.json({
-          success: true,
-          message: 'Berhasil menyimpan tes kesehatan ke Supabase',
-          data: data[0],
-        });
-      }
-    } catch (err) {
-      console.warn('Supabase insert exception:', err);
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: 'Berhasil menyimpan tes kesehatan',
-      data: newRecord,
-    });
-  } catch (error: any) {
+  if (error || !data) {
     return NextResponse.json(
-      { success: false, message: 'Gagal menyimpan data', error: error.message },
-      { status: 400 }
+      { success: false, message: error?.message || 'Gagal menyimpan data' },
+      { status: 500 }
     );
   }
+
+  return NextResponse.json({ success: true, message: 'Hasil tes tersimpan', data });
 }

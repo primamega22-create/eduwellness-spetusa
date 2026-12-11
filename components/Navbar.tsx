@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { LogOut, Crown, Menu, X, Home, Info, BookOpen, Activity, Sparkles, History, UserCheck, LogIn, UserPlus, User, ChevronDown, Images, Thermometer } from 'lucide-react';
 import { useEffect, useState, useRef } from 'react';
-import { getCurrentSession, clearSession, UserSession } from '@/lib/auth';
+import { loadSession, signOut, onAuthChange, UserSession } from '@/lib/auth';
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -15,10 +15,23 @@ export default function Navbar() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setSession(getCurrentSession());
+    let active = true;
+    loadSession().then((current) => {
+      if (active) setSession(current);
+    });
     setIsMobileMenuOpen(false);
     setIsUserMenuOpen(false);
+    return () => {
+      active = false;
+    };
   }, [pathname]);
+
+  // Keep the navbar in sync when the user signs in or out anywhere in the app
+  useEffect(() => {
+    return onAuthChange(() => {
+      loadSession().then(setSession);
+    });
+  }, []);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -31,8 +44,8 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleLogout = () => {
-    clearSession();
+  const handleLogout = async () => {
+    await signOut();
     setSession(null);
     setIsMobileMenuOpen(false);
     setIsUserMenuOpen(false);
@@ -62,6 +75,7 @@ export default function Navbar() {
               alt="EduWellness Logo"
               width={38}
               height={38}
+              priority
               className="w-9 h-9 sm:w-10 sm:h-10 object-contain group-hover:scale-105 transition-transform drop-shadow-xs"
             />
             <div className="flex flex-col">
@@ -74,15 +88,15 @@ export default function Navbar() {
             </div>
           </Link>
 
-          {/* DESKTOP NAVIGATION LINKS (HIDDEN ON TABLETS & MOBILE <1024px) */}
-          <nav className="hidden lg:flex items-center gap-1 bg-sky-50/80 p-1.5 rounded-full border border-sky-100">
+          {/* DESKTOP NAVIGATION LINKS (HIDDEN BELOW 1280px) */}
+          <nav className="hidden xl:flex items-center gap-1 bg-sky-50/80 p-1.5 rounded-full border border-sky-100">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                  className={`px-3 py-2 rounded-full text-[11px] font-bold whitespace-nowrap transition-all ${
                     isActive
                       ? 'bg-sky-500 text-white shadow-md shadow-sky-500/20'
                       : 'text-slate-600 hover:text-sky-600 hover:bg-white/60'
@@ -95,7 +109,7 @@ export default function Navbar() {
           </nav>
 
           {/* DESKTOP RIGHT ACTION BUTTONS & USER DROPDOWN */}
-          <div className="hidden lg:flex items-center gap-3">
+          <div className="hidden xl:flex items-center gap-2 shrink-0">
             {session ? (
               <div className="relative" ref={dropdownRef}>
                 <button
@@ -173,7 +187,7 @@ export default function Navbar() {
                 </Link>
                 <Link
                   href="/register"
-                  className="px-5 py-2.5 rounded-full bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs shadow-md shadow-sky-500/25 hover:scale-105 transition-all"
+                  className="px-4 py-2 rounded-full bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-[11px] whitespace-nowrap shadow-md shadow-sky-500/25 hover:scale-105 transition-all"
                 >
                   Daftar Gratis
                 </Link>
@@ -181,8 +195,8 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* TABLET & MOBILE HAMBURGER TOGGLE BUTTON (<1024px) */}
-          <div className="flex items-center gap-2 lg:hidden">
+          {/* TABLET & MOBILE HAMBURGER TOGGLE BUTTON (BELOW 1280px) */}
+          <div className="flex items-center gap-2 xl:hidden">
             {session && (
               <Link
                 href="/profil"
@@ -214,10 +228,10 @@ export default function Navbar() {
       {isMobileMenuOpen && (
         <>
           <div 
-            className="fixed inset-0 top-full bg-slate-900/30 backdrop-blur-xs z-40 lg:hidden"
+            className="fixed inset-0 top-full bg-slate-900/30 backdrop-blur-xs z-40 xl:hidden"
             onClick={() => setIsMobileMenuOpen(false)}
           />
-          <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-xl border-b border-sky-100 px-4 pb-5 pt-2 shadow-xl z-50 lg:hidden animate-fadeIn space-y-3">
+          <div className="absolute top-full left-0 right-0 bg-white/95 backdrop-blur-xl border-b border-sky-100 px-4 pb-5 pt-2 shadow-xl z-50 xl:hidden animate-fadeIn space-y-3">
             
             <nav className="flex flex-col space-y-1">
               {navLinks.map((link) => {

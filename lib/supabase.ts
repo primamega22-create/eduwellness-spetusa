@@ -1,11 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://sobsqatohvodtwecatox.supabase.co';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_3h35LdcseXFpdxWWHjKIPQ_Zl6iq6Y3';
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://91cfpvon8nqc1cpgmaj0.appdb.doable.ai.id';
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhcHBfOTFjZnB2b244bnFjMWNwZ21hajBfYW5vbiIsImV4cCI6MjExMjM0MTMwOCwiaWF0IjoxNzk2OTgxMzA4LCJpc3MiOiJwbGF0Zm9ybSIsInJlZiI6IjkxY2Zwdm9uOG5xYzFjcGdtYWowIiwicm9sZSI6ImFub24ifQ.5eKz4PsdOegOx8xmMM6QdTG2MPDFN7lCQES-33tzu0E';
 
 export const supabase = createClient(supabaseUrl, supabaseKey);
 
-
+/** Client that acts as the signed-in user (RLS applies), for API routes. */
+export function supabaseForUser(accessToken: string) {
+  return createClient(supabaseUrl, supabaseKey, {
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 // Interfaces
 export interface HealthCheckRecord {

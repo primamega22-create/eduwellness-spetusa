@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Activity, Heart, Save, Clock, Zap, UserCheck, Lock, Timer, Wifi, WifiOff, Cpu, Signal, TrendingUp, Loader2, HeartPulse } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { loadSession, authHeaders } from '@/lib/auth';
 
 interface ChartPoint {
   time: string;
@@ -17,6 +18,7 @@ export default function DashboardPage() {
   const [bpm, setBpm] = useState<number>(0);
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [hasSensorData, setHasSensorData] = useState<boolean>(false);
 
   // Wi-Fi & Device Info
   const [isWifiConnected, setIsWifiConnected] = useState<boolean>(false);
@@ -50,8 +52,10 @@ export default function DashboardPage() {
 
   // 1. Poll IoT API /api/sensor every 800ms
   useEffect(() => {
-    const email = localStorage.getItem('eduwellness_user_email');
-    if (email) setUserEmail(email);
+    let active = true;
+    loadSession().then((session) => {
+      if (active && session) setUserEmail(session.email);
+    });
 
     const interval = setInterval(async () => {
       try {
@@ -63,6 +67,11 @@ export default function DashboardPage() {
             setSuhuAmbient(data.suhuAmbient || 30.0);
             setBpm(data.bpm || 0);
             setLastUpdated(new Date().toLocaleTimeString());
+
+            // The sensor is only "live" once the device has actually sent a reading
+            if (!data.isInitialState) {
+              setHasSensorData(true);
+            }
             
             // Device Wi-Fi status with 3-poll hysteresis (~2.4s) to prevent brief disconnect flickers
             if (data.isWifiConnected) {
@@ -94,7 +103,10 @@ export default function DashboardPage() {
       }
     }, 800);
 
-    return () => clearInterval(interval);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, []);
 
   // 2. AUTO-SAVE COUNTDOWN LOGIC
@@ -159,12 +171,11 @@ export default function DashboardPage() {
     try {
       const res = await fetch('/api/health-checks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
         body: JSON.stringify({
           suhu_objek: suhuObjekRef.current,
           suhu_ambient: suhuAmbientRef.current,
           bpm: bpmRef.current,
-          user_email: email,
         }),
       });
 
@@ -192,12 +203,11 @@ export default function DashboardPage() {
     try {
       const res = await fetch('/api/health-checks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
         body: JSON.stringify({
           suhu_objek: suhuObjek,
           suhu_ambient: suhuAmbient,
           bpm: bpm,
-          user_email: userEmail,
         }),
       });
 
@@ -216,6 +226,7 @@ export default function DashboardPage() {
   };
 
   const getSuhuStatus = () => {
+    if (!hasSensorData) return { text: 'Menunggu data', color: 'text-slate-600 bg-slate-100 border-slate-200' };
     if (suhuObjek >= 37.5) return { text: 'Demam ⚠️', color: 'text-amber-700 bg-amber-50 border-amber-200' };
     if (suhuObjek > 0 && suhuObjek < 30.0) return { text: 'Hipotermia / Suhu Rendah ⚠️', color: 'text-sky-700 bg-sky-50 border-sky-200' };
     return { text: 'Normal ✅', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' };
@@ -255,7 +266,7 @@ export default function DashboardPage() {
             isWifiConnected ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'
           }`}>
             <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isWifiConnected ? 'bg-emerald-500 animate-ping' : 'bg-rose-500'}`}></span>
-            {isWifiConnected ? 'Sensor Online ✅' : 'Sensor Offline ❌'}
+            <span className="whitespace-nowrap">{isWifiConnected ? 'Sensor Online ✅' : 'Sensor Offline ❌'}</span>
           </div>
         </div>
       </div>
@@ -268,16 +279,16 @@ export default function DashboardPage() {
           }`}>
             {isWifiConnected ? <Wifi className="w-5 h-5 sm:w-6 sm:h-6 animate-pulse" /> : <WifiOff className="w-5 h-5 sm:w-6 sm:h-6" />}
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`text-xs sm:text-sm font-extrabold ${isWifiConnected ? 'text-emerald-700' : 'text-rose-700'}`}>
+              <span className={`text-xs sm:text-sm font-extrabold whitespace-nowrap ${isWifiConnected ? 'text-emerald-700' : 'text-rose-700'}`}>
                 {isWifiConnected ? '🟢 IoT Terhubung Wi-Fi' : '🔴 IoT Terputus Wi-Fi'}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-black text-[10px] sm:text-[11px] border border-sky-200">
+              <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-black text-[10px] sm:text-[11px] border border-sky-200 truncate max-w-full">
                 {deviceId}
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+            <p className="text-[11px] sm:text-xs text-slate-500 mt-1.5">
               SSID: <strong className="text-slate-800 font-bold">{wifiSsid}</strong> • {secondsAgo}s yang lalu
             </p>
           </div>
@@ -332,49 +343,51 @@ export default function DashboardPage() {
         
         {/* SUHU TUBUH CARD */}
         <div className="glass-card p-6 sm:p-8 rounded-3xl space-y-4 sm:space-y-6 relative overflow-hidden bg-white border-sky-100">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-500 shrink-0">
                 <Activity className="w-5 h-5 sm:w-6 sm:h-6 animate-pulse" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">Suhu Tubuh</h3>
                 <span className="text-xs text-slate-500">MLX90614 Non-Contact</span>
               </div>
             </div>
             
-            <span className={`px-3 py-1 rounded-full border text-[11px] sm:text-xs font-bold shrink-0 ${suhuStatus.color}`}>
+            <span className={`self-start sm:self-auto px-3 py-1 rounded-full border text-[11px] sm:text-xs font-bold whitespace-nowrap ${suhuStatus.color}`}>
               {suhuStatus.text}
             </span>
           </div>
 
           <div className="flex items-baseline gap-2 sm:gap-3">
             <span className="text-4xl sm:text-6xl font-black text-sky-600 tracking-tight">
-              {suhuObjek.toFixed(1)}
+              {hasSensorData ? suhuObjek.toFixed(1) : '--'}
             </span>
             <span className="text-xl sm:text-2xl font-bold text-sky-400">°C</span>
           </div>
 
           <div className="pt-3 border-t border-sky-100 flex items-center justify-between text-xs text-slate-500 font-medium">
             <span>Suhu Ruangan (Ambient):</span>
-            <span className="font-bold text-slate-900">{suhuAmbient.toFixed(1)} °C</span>
+            <span className="font-bold text-slate-900">
+              {hasSensorData ? `${suhuAmbient.toFixed(1)} °C` : '--'}
+            </span>
           </div>
         </div>
 
         {/* DETAK JANTUNG CARD */}
         <div className="glass-card p-6 sm:p-8 rounded-3xl space-y-4 sm:space-y-6 relative overflow-hidden bg-white border-rose-100">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500 shrink-0">
                 <Heart className="w-5 h-5 sm:w-6 sm:h-6 fill-rose-500 animate-pulse" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">Detak Jantung</h3>
                 <span className="text-xs text-slate-500">MAX30102 PPG Sensor</span>
               </div>
             </div>
 
-            <span className={`px-3 py-1 rounded-full border text-[11px] sm:text-xs font-bold shrink-0 ${bpmStatus.color}`}>
+            <span className={`self-start sm:self-auto px-3 py-1 rounded-full border text-[11px] sm:text-xs font-bold whitespace-nowrap ${bpmStatus.color}`}>
               {bpmStatus.text}
             </span>
           </div>
@@ -386,10 +399,10 @@ export default function DashboardPage() {
             <span className="text-xl sm:text-2xl font-bold text-rose-400">BPM</span>
           </div>
 
-          <div className="pt-3 border-t border-rose-100 flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Status Pengukuran:</span>
-            <span className="font-bold text-slate-900">
-              {bpm > 0 ? 'Deteksi Denyut Aktif ✅' : 'Tempelkan sensor di pergelangan 🖐️'}
+          <div className="pt-3 border-t border-rose-100 flex items-center justify-between gap-2 text-xs text-slate-500 font-medium">
+            <span className="shrink-0">Status Pengukuran:</span>
+            <span className="font-bold text-slate-900 text-right">
+              {bpm > 0 ? 'Deteksi Denyut Aktif\u00A0✅' : 'Tempelkan sensor di pergelangan\u00A0🖐️'}
             </span>
           </div>
         </div>
@@ -428,7 +441,7 @@ export default function DashboardPage() {
                 className="w-full md:w-auto px-6 sm:px-8 py-3.5 rounded-full bg-white border border-sky-200 text-sky-600 hover:text-sky-700 font-extrabold text-xs flex items-center justify-center gap-2 hover:bg-sky-50 transition-all shadow-xs"
               >
                 <Lock className="w-4 h-4 text-sky-500" />
-                Login untuk Menyimpan Tes 🔐
+                <span className="whitespace-nowrap">Login untuk Menyimpan Tes 🔐</span>
               </Link>
             )}
           </div>

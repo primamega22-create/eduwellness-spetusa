@@ -4,9 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Mail, Lock, User, UserPlus, CheckCircle2, AlertCircle, Sparkles, Heart, School, Eye, EyeOff } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import { saveSession, registerLocalAccount } from '@/lib/auth';
+import { Mail, Lock, User, UserPlus, CheckCircle2, AlertCircle, Sparkles, School, Eye, EyeOff } from 'lucide-react';
+import { signUpStudent } from '@/lib/auth';
 import CustomSelect from '@/components/CustomSelect';
 
 export default function RegisterPage() {
@@ -30,76 +29,46 @@ export default function RegisterPage() {
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = fullName.trim();
 
-    if (!password || password.length < 6) {
-      setErrorMsg('❌ Kata sandi minimal 6 karakter!');
+    if (!cleanName) {
+      setErrorMsg('Nama lengkap wajib diisi.');
+      setLoading(false);
+      return;
+    }
+
+    if (password.length < 6) {
+      setErrorMsg('Kata sandi minimal 6 karakter.');
       setLoading(false);
       return;
     }
 
     try {
-      // 1. Save to Persistent Local Accounts Registry
-      registerLocalAccount(cleanEmail, password, cleanName, school, grade, 'user');
+      const { error, needsConfirmation } = await signUpStudent({
+        email: cleanEmail,
+        password,
+        fullName: cleanName,
+        school: school.trim(),
+        grade,
+      });
 
-      // 2. Sync to Supabase users table via API
-      try {
-        await fetch('/api/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: cleanEmail,
-            full_name: cleanName,
-            school: school,
-            grade: grade,
-            role: 'user',
-          }),
-        });
-      } catch (apiErr) {
-        console.warn('API users sync notice:', apiErr);
+      if (error) {
+        setErrorMsg(error);
+        return;
       }
 
-      // 3. Attempt Supabase Auth SignUp
-      if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== 'https://your-supabase-project.supabase.co') {
-        try {
-          const { error } = await supabase.auth.signUp({
-            email: cleanEmail,
-            password,
-            options: {
-              data: {
-                full_name: cleanName,
-                school: school,
-                grade: grade,
-              },
-            },
-          });
-          if (error) {
-            console.warn('Supabase Auth SignUp notice:', error.message);
-          }
-        } catch (authErr) {
-          console.warn('Supabase Auth exception:', authErr);
-        }
+      if (needsConfirmation) {
+        setSuccessMsg('Pendaftaran berhasil. Cek kotak masuk email Anda untuk mengonfirmasi akun, lalu masuk.');
+        setTimeout(() => router.push('/login'), 2000);
+        return;
       }
 
-      // 4. Save Session
-      saveSession(cleanEmail, 'user', cleanName, school, grade);
-
-      setSuccessMsg('Pendaftaran berhasil! Akun Anda aktif dan tersimpan. Mengalihkan...');
-      setTimeout(() => {
-        router.push('/dashboard');
-      }, 800);
-    } catch (err: any) {
-      console.warn('Registration fallback handler:', err);
-      registerLocalAccount(cleanEmail, password, cleanName, school, grade, 'user');
-      saveSession(cleanEmail, 'user', cleanName, school, grade);
-
-      setSuccessMsg('Pendaftaran berhasil! Mengalihkan ke IoT Dashboard...');
-      setTimeout(() => {
-        router.push('/dashboard');
-      }, 800);
+      setSuccessMsg('Pendaftaran berhasil! Akun Anda aktif. Mengalihkan ke Dashboard...');
+      setTimeout(() => router.push('/dashboard'), 800);
+    } catch {
+      setErrorMsg('Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.');
     } finally {
       setLoading(false);
     }
   };
-
 
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-3 sm:px-4 py-8 sm:py-12">
@@ -112,6 +81,7 @@ export default function RegisterPage() {
             alt="EduWellness Logo"
             width={48}
             height={48}
+            priority
             className="w-10 h-10 sm:w-12 sm:h-12 object-contain mx-auto drop-shadow-xs"
           />
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-sky-700 text-[11px] font-extrabold">
@@ -121,7 +91,6 @@ export default function RegisterPage() {
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">Buat Akun Siswa Baru</h2>
           <p className="text-xs text-slate-500">Gabung platform IoT literasi & pantau kesehatanmu</p>
         </div>
-
 
         {/* Alerts */}
         {errorMsg && (
@@ -141,12 +110,14 @@ export default function RegisterPage() {
         {/* Form */}
         <form onSubmit={handleRegister} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Nama Lengkap Siswa</label>
+            <label htmlFor="register-name" className="block text-xs font-bold text-slate-700 mb-1.5">Nama Lengkap Siswa</label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
+                id="register-name"
                 type="text"
                 required
+                autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Bintang Rahmansyah"
@@ -156,12 +127,14 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Email Siswa</label>
+            <label htmlFor="register-email" className="block text-xs font-bold text-slate-700 mb-1.5">Email Siswa</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
+                id="register-email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="siswa@sekolah.sch.id"
@@ -172,13 +145,13 @@ export default function RegisterPage() {
 
           {/* ASAL SEKOLAH (OTOMATIS) */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Asal Sekolah (Otomatis)</label>
+            <label htmlFor="register-school" className="block text-xs font-bold text-slate-700 mb-1.5">Asal Sekolah (Otomatis)</label>
             <div className="relative">
               <School className="w-4 h-4 text-sky-500 absolute left-3.5 top-3.5" />
               <input
+                id="register-school"
                 type="text"
                 value={school}
-                onChange={(e) => setSchool(e.target.value)}
                 readOnly
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-sky-50/60 border border-sky-100 text-sm text-slate-900 font-extrabold focus:outline-none cursor-default"
               />
@@ -201,13 +174,15 @@ export default function RegisterPage() {
 
           {/* KATA SANDI + SHOW PASSWORD TOGGLE */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi</label>
+            <label htmlFor="register-password" className="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
+                id="register-password"
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={6}
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimal 6 karakter"
@@ -217,7 +192,7 @@ export default function RegisterPage() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 p-0.5 rounded-md transition-colors"
-                title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4 text-sky-600" /> : <Eye className="w-4 h-4" />}
               </button>

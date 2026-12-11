@@ -25,7 +25,7 @@ import {
   Filter
 } from 'lucide-react';
 import { HealthCheckRecord } from '@/lib/supabase';
-import { getCurrentSession, UserSession } from '@/lib/auth';
+import { loadSession, authHeaders, UserSession } from '@/lib/auth';
 import CustomSelect from '@/components/CustomSelect';
 
 export default function RiwayatPage() {
@@ -45,67 +45,48 @@ export default function RiwayatPage() {
 
   const fetchHistory = async (userSession: UserSession) => {
     setLoading(true);
-    
-    let localBackup: HealthCheckRecord[] = [];
-    try {
-      const key = userSession.role === 'admin' 
-        ? 'eduwellness_admin_global_history' 
-        : `eduwellness_local_history_${userSession.email}`;
-      const stored = localStorage.getItem(key);
-      if (stored) {
-        localBackup = JSON.parse(stored);
-      }
-    } catch (err) {}
 
     try {
       const url = userSession.role === 'admin'
         ? '/api/health-checks'
         : `/api/health-checks?email=${encodeURIComponent(userSession.email)}`;
 
-      const res = await fetch(url, { cache: 'no-store' });
-      if (res.ok) {
-        const result = await res.json();
-        if (result.success && Array.isArray(result.data)) {
-          const map = new Map<string, HealthCheckRecord>();
-          for (const item of [...localBackup, ...result.data]) {
-            const key = item.id || `${item.user_email}_${item.created_at}`;
-            if (!map.has(key)) map.set(key, item);
-          }
-          const merged = Array.from(map.values()).sort((a, b) => {
-            const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-            const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-            return timeB - timeA;
-          });
+      const res = await fetch(url, { cache: 'no-store', headers: await authHeaders() });
+      const result = await res.json();
 
-          setHistory(merged);
-          try {
-            const saveKey = userSession.role === 'admin' 
-              ? 'eduwellness_admin_global_history' 
-              : `eduwellness_local_history_${userSession.email}`;
-            localStorage.setItem(saveKey, JSON.stringify(merged));
-          } catch (e) {}
-          return;
-        }
+      if (res.ok && result.success && Array.isArray(result.data)) {
+        const sorted = [...result.data].sort((a: HealthCheckRecord, b: HealthCheckRecord) => {
+          const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          return timeB - timeA;
+        });
+        setHistory(sorted);
+      } else {
+        setHistory([]);
       }
     } catch (e) {
       console.error('Error fetching history:', e);
-      if (localBackup.length > 0) {
-        setHistory(localBackup);
-      }
+      setHistory([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    const activeSession = getCurrentSession();
-    if (activeSession) {
-      setSession(activeSession);
-      fetchHistory(activeSession);
-    } else {
-      setSession(null);
-      setLoading(false);
-    }
+    let active = true;
+    loadSession().then((activeSession) => {
+      if (!active) return;
+      if (activeSession) {
+        setSession(activeSession);
+        fetchHistory(activeSession);
+      } else {
+        setSession(null);
+        setLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // NORMALIZED HEALTH STATUS HELPER (Skin surface temp MLX90614: 30.5°C - 37.4°C is Normal)

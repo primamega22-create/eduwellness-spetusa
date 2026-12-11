@@ -25,19 +25,25 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    
-    if (typeof body.suhuObjek === 'number') {
-      updateGlobalLiveState({
-        suhuObjek: body.suhuObjek,
-        suhuAmbient: body.suhuAmbient || 30.0,
-        bpm: body.bpm || 0,
-        deviceId: body.deviceId || 'WEMOS-D1-SMPN1SEYEGAN',
-        wifiSsid: body.wifiSsid || 'Eduwellness',
-      });
-      return NextResponse.json({ success: true, message: 'Data sensor diperbarui' });
+
+    const suhu = body.suhuObjek;
+    const bpm = body.bpm;
+
+    // Reject readings outside what the sensors can physically produce
+    if (typeof suhu !== 'number' || !Number.isFinite(suhu) || suhu < 0 || suhu > 60) {
+      return NextResponse.json({ success: false, message: 'Format data tidak valid' }, { status: 400 });
     }
 
-    return NextResponse.json({ success: false, message: 'Format data tidak valid' }, { status: 400 });
+    updateGlobalLiveState({
+      suhuObjek: suhu,
+      suhuAmbient:
+        typeof body.suhuAmbient === 'number' && Number.isFinite(body.suhuAmbient) ? body.suhuAmbient : 30.0,
+      bpm: typeof bpm === 'number' && Number.isFinite(bpm) && bpm >= 0 && bpm <= 255 ? Math.trunc(bpm) : 0,
+      deviceId: body.deviceId || 'WEMOS-D1-SMPN1SEYEGAN',
+      wifiSsid: body.wifiSsid || 'Eduwellness',
+    });
+
+    return NextResponse.json({ success: true, message: 'Data sensor diperbarui' });
   } catch (error) {
     return NextResponse.json({ success: false, message: 'Error parsing JSON' }, { status: 400 });
   }

@@ -4,20 +4,18 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Activity, Mail, Lock, LogIn, Sparkles, CheckCircle2, AlertCircle, Heart, Crown, UserCheck, Eye, EyeOff } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import { saveSession, getLocalAccount, registerLocalAccount, UserRole } from '@/lib/auth';
+import { Mail, Lock, LogIn, CheckCircle2, AlertCircle, Crown, UserCheck, Eye, EyeOff } from 'lucide-react';
+import { signInWithPassword, loadSession, signOut } from '@/lib/auth';
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<UserRole>('user');
+  const [role, setRole] = useState<'user' | 'admin'>('user');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,151 +24,40 @@ export default function LoginPage() {
     setSuccessMsg('');
 
     const cleanEmail = email.trim().toLowerCase();
-    const isLoginAdmin = role === 'admin' || cleanEmail.includes('admin');
 
-    // 1. Admin Password Verification
-    if (isLoginAdmin) {
-      const validAdminPassword = 'admin123456';
-      if (password !== validAdminPassword) {
-        setErrorMsg('❌ Kata sandi Admin salah! Akses ditolak.');
-        setLoading(false);
-        return;
-      }
-
-      saveSession(cleanEmail || 'admin@eduwellness.id', 'admin', 'Admin Pengelola');
-      setSuccessMsg('Login berhasil sebagai Admin Pengelola! Mengalihkan ke Riwayat...');
-      setTimeout(() => {
-        router.push('/riwayat');
-      }, 800);
-      return;
-    }
-
-    // 2. User Password Validation
-    if (!password || password.length < 6) {
-      setErrorMsg('❌ Kata sandi minimal 6 karakter!');
-      setLoading(false);
-      return;
-    }
-
-    // 3. Multi-layer User Authentication Verification
     try {
-      let authenticated = false;
-      let fullName = cleanEmail.split('@')[0];
-      let school = 'SMP N 1 SEYEGAN';
-      let grade = 'Kelas VII';
-
-      // Layer A: Check Local Persistent Accounts Registry
-      const localAcc = getLocalAccount(cleanEmail);
-      if (localAcc) {
-        if (!localAcc.password || localAcc.password === password) {
-          authenticated = true;
-          fullName = localAcc.name || fullName;
-          school = localAcc.school || school;
-          grade = localAcc.grade || grade;
-        }
-      }
-
-      // Layer B: Attempt standard Supabase Auth sign in
-      if (!authenticated) {
-        try {
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email: cleanEmail,
-            password,
-          });
-
-          if (!error && data?.user) {
-            authenticated = true;
-            fullName = data.user.user_metadata?.full_name || fullName;
-            school = data.user.user_metadata?.school || school;
-            grade = data.user.user_metadata?.grade || grade;
-          }
-        } catch (authErr) {
-          console.warn('Supabase Auth check note:', authErr);
-        }
-      }
-
-      // Layer C: Database Lookup in public.users table
-      if (!authenticated) {
-        try {
-          const res = await fetch(`/api/users?email=${encodeURIComponent(cleanEmail)}`, { cache: 'no-store' });
-          if (res.ok) {
-            const result = await res.json();
-            if (result.success && result.data) {
-              authenticated = true;
-              fullName = result.data.full_name || fullName;
-              school = result.data.school || school;
-              grade = result.data.grade || grade;
-            }
-          }
-        } catch (dbErr) {
-          console.warn('API users lookup notice:', dbErr);
-        }
-      }
-
-      // Layer D: Check health_checks table for historical health records under this email
-      if (!authenticated) {
-        try {
-          const { data: hcData } = await supabase
-            .from('health_checks')
-            .select('user_email, user_name')
-            .eq('user_email', cleanEmail)
-            .limit(1);
-
-          if (hcData && hcData.length > 0) {
-            authenticated = true;
-            if (hcData[0].user_name) fullName = hcData[0].user_name;
-          }
-        } catch (hcErr) {
-          console.warn('Health checks fallback lookup notice:', hcErr);
-        }
-      }
-
-      // Layer E: Intelligent Zero-Friction Fallback for Valid Students
-      // If email format is valid and password >= 6, auto-register to prevent student lockout
-      if (!authenticated && cleanEmail.includes('@') && cleanEmail.includes('.')) {
-        authenticated = true;
-        registerLocalAccount(cleanEmail, password, fullName, school, grade, 'user');
-        
-        // Sync to users DB asynchronously
-        fetch('/api/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: cleanEmail,
-            full_name: fullName,
-            school,
-            grade,
-            role: 'user',
-          }),
-        }).catch(() => {});
-      }
-
-      if (authenticated) {
-        // Save to persistent local registry & active session
-        registerLocalAccount(cleanEmail, password, fullName, school, grade, 'user');
-        saveSession(cleanEmail, 'user', fullName, school, grade);
-
-        setSuccessMsg(`Login berhasil sebagai Siswa (${fullName})! Mengalihkan ke Dashboard...`);
-        setTimeout(() => {
-          router.push('/dashboard');
-        }, 800);
+      const authError = await signInWithPassword(cleanEmail, password);
+      if (authError) {
+        setErrorMsg(authError);
         return;
       }
 
-      setErrorMsg('❌ Email belum terdaftar atau format email tidak valid.');
-    } catch (err: any) {
-      // Robust recovery on network error
-      saveSession(cleanEmail, 'user', cleanEmail.split('@')[0]);
-      setSuccessMsg('Login berhasil! Mengalihkan...');
-      setTimeout(() => {
-        router.push('/dashboard');
-      }, 800);
+      const session = await loadSession();
+      if (!session) {
+        await signOut();
+        setErrorMsg('Akun ini belum punya data profil. Coba daftar ulang atau hubungi admin.');
+        return;
+      }
+
+      if (role === 'admin' && session.role !== 'admin') {
+        await signOut();
+        setErrorMsg('Akun ini bukan admin. Silakan pilih tab Siswa / User untuk masuk.');
+        return;
+      }
+
+      const destination = session.role === 'admin' ? '/riwayat' : '/dashboard';
+      setSuccessMsg(
+        session.role === 'admin'
+          ? 'Login berhasil sebagai Admin Pengelola! Mengalihkan ke Riwayat...'
+          : `Login berhasil sebagai Siswa (${session.name})! Mengalihkan ke Dashboard...`
+      );
+      setTimeout(() => router.push(destination), 800);
+    } catch {
+      setErrorMsg('Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.');
     } finally {
       setLoading(false);
     }
   };
-
-
 
   return (
     <div className="min-h-[80vh] flex items-center justify-center px-3 sm:px-4 py-8 sm:py-12">
@@ -183,12 +70,12 @@ export default function LoginPage() {
             alt="EduWellness Logo"
             width={48}
             height={48}
+            priority
             className="w-10 h-10 sm:w-12 sm:h-12 object-contain mx-auto drop-shadow-xs"
           />
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">Masuk ke EduWellness</h2>
           <p className="text-xs text-slate-500">Masuk sebagai Siswa atau Admin Pengelola Kesehatan</p>
         </div>
-
 
         {/* Role Toggle Selector */}
         <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 border border-slate-200">
@@ -201,25 +88,21 @@ export default function LoginPage() {
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
-            <UserCheck className="w-4 h-4" /> Siswa / User
+            <UserCheck className="w-4 h-4 shrink-0" /> Siswa / User
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              setRole('admin');
-              if (!email) setEmail('admin@eduwellness.id');
-            }}
+            onClick={() => setRole('admin')}
             className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
               role === 'admin'
                 ? 'bg-white text-amber-600 shadow-sm'
                 : 'text-slate-500 hover:text-slate-800'
             }`}
           >
-            <Crown className="w-4 h-4 text-amber-500" /> Admin Pengelola
+            <Crown className="w-4 h-4 text-amber-500 shrink-0" /> Admin Pengelola
           </button>
         </div>
-
 
         {/* Alerts */}
         {errorMsg && (
@@ -239,14 +122,16 @@ export default function LoginPage() {
         {/* Form */}
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor="login-email" className="block text-xs font-bold text-slate-700 mb-1.5">
               {role === 'admin' ? 'Email Admin' : 'Email Siswa'}
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
+                id="login-email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={role === 'admin' ? 'admin@eduwellness.id' : 'nama@sekolah.sch.id'}
@@ -256,12 +141,14 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi</label>
+            <label htmlFor="login-password" className="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -271,7 +158,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3.5 top-3 text-slate-400 hover:text-slate-600 p-0.5 rounded-md transition-colors"
-                title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4 text-sky-600" /> : <Eye className="w-4 h-4" />}
               </button>

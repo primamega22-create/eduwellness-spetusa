@@ -27,6 +27,32 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+// Area alamat pada sertifikat (dalam persen dari ukuran gambar) yang diburamkan demi privasi.
+const addressBlurs: Record<string, { top: number; left: number; width: number; height: number }[]> = {
+  '/sertifikat_hki_page1.webp': [
+    { top: 31, left: 42.5, width: 52, height: 5.5 },
+    { top: 41, left: 42.5, width: 52, height: 5 },
+  ],
+  '/sertifikat_hki_page2.webp': [
+    { top: 22, left: 35.5, width: 56, height: 11.5 },
+    { top: 38, left: 35.5, width: 56, height: 11.5 },
+  ],
+};
+
+function AddressBlur({ src }: { src: string }) {
+  return (
+    <>
+      {addressBlurs[src].map((area, i) => (
+        <div
+          key={i}
+          className="absolute backdrop-blur-lg bg-white/30 rounded-sm pointer-events-none"
+          style={{ top: `${area.top}%`, left: `${area.left}%`, width: `${area.width}%`, height: `${area.height}%` }}
+        />
+      ))}
+    </>
+  );
+}
+
 export default function AboutPage() {
   const [selectedCertificate, setSelectedCertificate] = useState<{ src: string; title: string } | null>(null);
 
@@ -280,8 +306,9 @@ export default function AboutPage() {
                   alt={page.title}
                   fill
                   sizes="(max-width: 768px) 100vw, 50vw"
-                  className="object-contain group-hover:scale-102 transition-transform duration-500 p-2"
+                  className="object-contain group-hover:scale-102 transition-transform duration-500"
                 />
+                <AddressBlur src={page.src} />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center">
                   <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900/80 backdrop-blur-md text-white text-xs font-extrabold px-4 py-2 rounded-full flex items-center gap-1.5 shadow-lg border border-white/20">
                     <Maximize2 className="w-4 h-4" /> Perbesar Sertifikat
@@ -458,14 +485,18 @@ export default function AboutPage() {
             >
               <X className="w-6 h-6" />
             </button>
-            <div className="relative w-full aspect-[1/1.414] max-h-[80vh] rounded-2xl overflow-hidden shadow-2xl bg-white border border-white/20">
+            <div
+              className="relative aspect-[1/1.414] rounded-2xl overflow-hidden shadow-2xl bg-white border border-white/20"
+              style={{ width: 'min(100%, calc(80vh / 1.4142))' }}
+            >
               <Image
                 src={selectedCertificate.src}
                 alt={selectedCertificate.title}
                 fill
-                className="object-contain p-2"
+                className="object-contain"
                 priority
               />
+              <AddressBlur src={selectedCertificate.src} />
             </div>
             <div className="text-center text-white text-xs sm:text-sm font-medium mt-3 bg-slate-900/80 px-5 py-2 rounded-full border border-white/10 flex items-center gap-3">
               <span>{selectedCertificate.title}</span>

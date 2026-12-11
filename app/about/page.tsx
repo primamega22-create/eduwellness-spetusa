@@ -45,7 +45,7 @@ function AddressBlur({ src }: { src: string }) {
       {addressBlurs[src].map((area, i) => (
         <div
           key={i}
-          className="absolute backdrop-blur-lg bg-white/30 rounded-sm pointer-events-none"
+          className="absolute backdrop-blur-lg bg-[#f2e8c8]/80 rounded-sm pointer-events-none"
           style={{ top: `${area.top}%`, left: `${area.left}%`, width: `${area.width}%`, height: `${area.height}%` }}
         />
       ))}

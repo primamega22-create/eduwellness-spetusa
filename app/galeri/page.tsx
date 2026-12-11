@@ -272,13 +272,25 @@ export default function GaleriPage() {
 
         {/* 16:9 SEAMLESS AUTOPLAY YOUTUBE PLAYER */}
         <div className="relative aspect-video w-full rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl bg-black border border-slate-800/80">
-          <iframe
-            src="https://www.youtube.com/embed/3X4aQhXwTU8?autoplay=1&mute=1&loop=1&playlist=3X4aQhXwTU8&controls=1&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3"
-            title="EduWellness: Video Profil & Demonstrasi"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowFullScreen
-            className="w-full h-full border-0"
-          />
+          <a
+            href="https://www.youtube.com/watch?v=3X4aQhXwTU8"
+            target="_blank"
+            rel="noreferrer"
+            className="group absolute inset-0 block"
+            aria-label="Tonton video EduWellness di YouTube"
+          >
+            <img
+              src="https://img.youtube.com/vi/3X4aQhXwTU8/hqdefault.jpg"
+              alt="Thumbnail video EduWellness"
+              className="w-full h-full object-cover"
+            />
+            <span className="absolute inset-0 bg-black/30 group-hover:bg-black/40 transition-colors" />
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-rose-600 group-hover:bg-rose-700 text-white flex items-center justify-center shadow-2xl transition-transform group-hover:scale-110">
+                <Play className="w-7 h-7 sm:w-8 sm:h-8 ml-1 fill-white" />
+              </span>
+            </span>
+          </a>
         </div>
 
         {/* CAPTION & DESKRIPSI LENGKAP */}
